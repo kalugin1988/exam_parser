@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Объединенный сервис обработки данных</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>📊 Объединенный сервис обработки данных</h1>
+            <p style="text-align: center; font-size: 1.2em; color: #666;">
+                Выберите сервис для работы с данными
+            </p>
+            
+            <div class="nav-links">
+                <a href="/scan" class="nav-link">🔍 Сервис сканов</a>
+                <a href="/participants" class="nav-link">👥 Сервис участников</a>
+                <a href="/oo/load" class="nav-link">🏫 Сервис ОО</a>
+            </div>
+
+            <div style="margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+                <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #3498db;">
+                    <h3>🔍 Сервис сканов</h3>
+                    <p>Обработка файлов Excel с информацией о сканах работ участников</p>
+                    <ul style="margin: 10px 0; padding-left: 20px; font-size: 0.9em;">
+                        <li>Загрузка Excel файлов со сканами</li>
+                        <li>Автоматическое создание таблиц</li>
+                        <li>Просмотр и фильтрация данных</li>
+                        <li>Статистика по таблицам</li>
+                    </ul>
+                </div>
+                
+                <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #e74c3c;">
+                    <h3>👥 Сервис участников</h3>
+                    <p>Обработка файлов Excel с информацией об участниках</p>
+                    <ul style="margin: 10px 0; padding-left: 20px; font-size: 0.9em;">
+                        <li>Загрузка Excel файлов с участниками</li>
+                        <li>Парсинг ФИО на компоненты</li>
+                        <li>Просмотр с фильтрацией и пагинацией</li>
+                        <li>Статистика по таблицам</li>
+                    </ul>
+                </div>
+
+                <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #f39c12;">
+                    <h3>🏫 Сервис ОО</h3>
+                    <p>Загрузка файлов Excel с информацией об образовательных организациях</p>
+                    <ul style="margin: 10px 0; padding-left: 20px; font-size: 0.9em;">
+                        <li>Загрузка Excel файлов с ОО</li>
+                        <li>Только первый лист</li>
+                        <li>4 столбца: Код ОМСУ, Код ОО, № ОО, Название ОО</li>
+                        <li>Быстрая загрузка и просмотр</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Быстрая загрузка ОО прямо на главной странице -->
+            <div style="margin-top: 40px; background: #fff3cd; padding: 25px; border-radius: 10px; border: 1px solid #ffeaa7;">
+                <h2 style="color: #856404; margin-bottom: 20px;">🚀 Быстрая загрузка ОО</h2>
+                
+                <form id="ooUploadForm" enctype="multipart/form-data" style="margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="ooFileInput" style="display: block; margin-bottom: 10px; font-weight: bold;">
+                            Выберите Excel файл с ОО (.xlsx, .xls)
+                        </label>
+                        <input type="file" id="ooFileInput" name="file" accept=".xlsx,.xls" 
+                               class="form-control" required>
+                        <small style="color: #666; font-size: 0.9em;">
+                            Формат: первый лист, столбцы A-D: Код ОМСУ, Код ОО, № ОО, Название ОО
+                        </small>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" id="ooSubmitBtn" style="background: linear-gradient(45deg, #f39c12, #e67e22);">
+                        🏫 Загрузить ОО
+                    </button>
+                </form>
+                
+                <div id="ooLoading" class="loading hidden">
+                    <div style="text-align: center;">
+                        <div style="font-size: 24px; margin-bottom: 10px;">⏳</div>
+                        <div>Обработка файла ОО...</div>
+                    </div>
+                </div>
+                
+                <div id="ooResult" class="hidden"></div>
+
+                <div id="ooStats" class="hidden" style="margin-top: 20px;">
+                    <h4>📊 Статистика ОО</h4>
+                    <div id="ooStatsContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Главная страница загружена');
+            
+            const ooForm = document.getElementById('ooUploadForm');
+            const ooFileInput = document.getElementById('ooFileInput');
+            const ooLoading = document.getElementById('ooLoading');
+            const ooResult = document.getElementById('ooResult');
+            const ooSubmitBtn = document.getElementById('ooSubmitBtn');
+            const ooStats = document.getElementById('ooStats');
+            const ooStatsContent = document.getElementById('ooStatsContent');
+
+            if (ooForm) {
+                ooForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    
+                    if (!ooFileInput.files[0]) {
+                        showOOResult('❌ Пожалуйста, выберите файл', 'error');
+                        return;
+                    }
+                    
+                    const formData = new FormData();
+                    formData.append('file', ooFileInput.files[0]);
+                    
+                    ooLoading.classList.remove('hidden');
+                    ooResult.classList.add('hidden');
+                    ooSubmitBtn.disabled = true;
+                    ooSubmitBtn.textContent = '⏳ Обработка...';
+                    
+                    try {
+                        console.log('Отправка файла ОО...');
+                        const response = await fetch('/oo/load', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        
+                        console.log('Ответ получен, статус:', response.status);
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            console.log('Файл ОО успешно обработан');
+                            showOOResult(`
+                                <div class="alert alert-success">
+                                    ✅ Файл ОО успешно обработан!
+                                </div>
+                                <div style="text-align: center; margin: 20px 0;">
+                                    <div style="font-size: 1.2em; margin: 10px 0;">
+                                        📝 Обработано записей: <strong>${data.processedRecords}</strong>
+                                    </div>
+                                    ${data.errorRecords > 0 ? 
+                                        `<div style="font-size: 1.2em; margin: 10px 0; color: #e74c3c;">
+                                            ❌ Ошибок: <strong>${data.errorRecords}</strong>
+                                        </div>` : ''
+                                    }
+                                </div>
+                            `, 'success');
+                            
+                            loadOOStats();
+                        } else {
+                            console.error('Ошибка обработки ОО:', data.error);
+                            showOOResult(`❌ Ошибка: ${data.error}`, 'error');
+                        }
+                    } catch (error) {
+                        console.error('Ошибка сети:', error);
+                        showOOResult(`❌ Ошибка сети: ${error.message}`, 'error');
+                    } finally {
+                        ooLoading.classList.add('hidden');
+                        ooSubmitBtn.disabled = false;
+                        ooSubmitBtn.textContent = '🏫 Загрузить ОО';
+                    }
+                });
+            }
+
+            loadOOStats();
+
+            function showOOResult(message, type) {
+                ooResult.innerHTML = message;
+                ooResult.classList.remove('hidden');
+                ooResult.scrollIntoView({ behavior: 'smooth' });
+            }
+
+            async function loadOOStats() {
+                try {
+                    const response = await fetch('/oo/api/stats');
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        ooStatsContent.innerHTML = `
+                            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; text-align: center;">
+                                <div style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd;">
+                                    <div style="font-size: 1.5em; font-weight: bold; color: #3498db;">${data.stats.totalRecords}</div>
+                                    <div style="font-size: 0.9em; color: #666;">всего ОО</div>
+                                </div>
+                                <div style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd;">
+                                    <div style="font-size: 1.5em; font-weight: bold; color: #27ae60;">${data.stats.uniqueOO}</div>
+                                    <div style="font-size: 0.9em; color: #666;">уникальных кодов ОО</div>
+                                </div>
+                                <div style="background: white; padding: 15px; border-radius: 8px; border: 1px solid #ddd;">
+                                    <div style="font-size: 1.5em; font-weight: bold; color: #e74c3c;">${data.stats.uniqueOMSU}</div>
+                                    <div style="font-size: 0.9em; color: #666;">уникальных ОМСУ</div>
+                                </div>
+                            </div>
+                        `;
+                        ooStats.classList.remove('hidden');
+                    }
+                } catch (error) {
+                    console.error('Ошибка загрузки статистики ОО:', error);
+                }
+            }
+        });
+    </script>
+</body>
+</html>

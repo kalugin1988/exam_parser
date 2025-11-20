@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Просмотр данных сканов</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🔍 Просмотр данных сканов</h1>
+            
+            <!-- Статистика -->
+            <div id="statsContainer" style="margin-bottom: 30px;">
+                <h2>📈 Статистика базы данных</h2>
+                <div id="statsLoading" class="loading">
+                    ⏳ Загрузка статистики...
+                </div>
+                <div id="statsContent" class="hidden">
+                    <div class="stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; margin: 20px 0;">
+                        <!-- Статистика будет загружена здесь -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Фильтры -->
+            <div class="filter-form">
+                <form id="filterForm">
+                    <div class="filter-controls">
+                        <input type="text" id="filterInput" name="filter" 
+                               placeholder="Фильтр по всем полям" class="form-control">
+                        <select id="tableSelect" name="table" class="form-control">
+                            <option value="">Все таблицы</option>
+                        </select>
+                        <button type="submit" class="btn btn-primary">🔎 Применить фильтр</button>
+                        <button type="button" onclick="loadData()" class="btn btn-secondary">🔄 Обновить</button>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- Данные -->
+            <div id="loading" class="loading">
+                ⏳ Загрузка данных...
+            </div>
+            
+            <div id="dataContainer"></div>
+            
+            <div class="nav-links">
+                <a href="/scan/load" class="nav-link">📁 Загрузить файл</a>
+                <a href="/" class="nav-link">🏠 На главную</a>
+            </div>
+        </div>
+    </div>
+    
+    <script src="scan.js"></script>
+</body>
+</html>

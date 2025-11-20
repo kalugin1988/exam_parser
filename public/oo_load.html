@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Загрузка данных ОО</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🏫 Загрузка данных ОО</h1>
+            
+            <div style="background: #e8f4fd; padding: 20px; border-radius: 10px; margin-bottom: 25px;">
+                <h3>📋 Требования к файлу:</h3>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li><strong>Формат:</strong> .xlsx или .xls</li>
+                    <li><strong>Лист:</strong> Только первый лист</li>
+                    <li><strong>Столбец A:</strong> Код ОМСУ</li>
+                    <li><strong>Столбец B:</strong> Код ОО</li>
+                    <li><strong>Столбец C:</strong> № ОО</li>
+                    <li><strong>Столбец D:</strong> Название ОО</li>
+                </ul>
+                <p style="margin: 10px 0; font-style: italic;">
+                    💡 Первая строка считается заголовком и пропускается<br>
+                    💡 Все данные загружаются как текст без проверки формата
+                </p>
+            </div>
+            
+            <form id="uploadForm" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="fileInput" style="display: block; margin-bottom: 10px; font-weight: bold;">
+                        Выберите Excel файл (.xlsx, .xls)
+                    </label>
+                    <input type="file" id="fileInput" name="file" accept=".xlsx,.xls" 
+                           class="form-control" required>
+                </div>
+                
+                <button type="submit" class="btn btn-primary" id="submitBtn" style="background: linear-gradient(45deg, #f39c12, #e67e22);">
+                    🏫 Загрузить и обработать
+                </button>
+            </form>
+            
+            <div id="loading" class="loading hidden">
+                <div style="text-align: center;">
+                    <div style="font-size: 24px; margin-bottom: 10px;">⏳</div>
+                    <div>Обработка файла ОО...</div>
+                </div>
+            </div>
+            
+            <div id="result" class="hidden"></div>
+
+            <!-- Статистика -->
+            <div id="stats" style="margin-top: 30px;">
+                <h3>📊 Статистика ОО</h3>
+                <div id="statsContent" class="loading">
+                    Загрузка статистики...
+                </div>
+            </div>
+
+            <!-- Просмотр данных -->
+            <div id="dataSection" style="margin-top: 30px;" class="hidden">
+                <h3>👀 Просмотр данных</h3>
+                <div class="filter-form">
+                    <input type="text" id="filterInput" placeholder="Поиск по всем полям..." class="form-control">
+                    <button onclick="loadOOData()" class="btn btn-primary" style="margin-top: 10px;">🔍 Поиск</button>
+                </div>
+                <div id="dataContainer" style="margin-top: 20px;"></div>
+            </div>
+            
+            <div class="nav-links">
+                <a href="/" class="nav-link">🏠 На главную</a>
+                <a href="/scan" class="nav-link">🔍 Сканы</a>
+                <a href="/participants" class="nav-link">👥 Участники</a>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Страница загрузки ОО загружена');
+            
+            // Загружаем статистику при загрузке страницы
+            loadStats();
+            
+            const form = document.getElementById('uploadForm');
+            const fileInput = document.getElementById('fileInput');
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            const submitBtn = document.getElementById('submitBtn');
+            
+            if (form) {
+                form.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    
+                    if (!fileInput.files[0]) {
+                        showResult('❌ Пожалуйста, выберите файл', 'error');
+                        return;
+                    }
+                    
+                    const formData = new FormData();
+                    formData.append('file', fileInput.files[0]);
+                    
+                    loading.classList.remove('hidden');
+                    result.classList.add('hidden');
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = '⏳ Обработка...';
+                    
+                    try {
+                        console.log('Отправка файла ОО...');
+                        const response = await fetch('/oo/load', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        
+                        console.log('Ответ получен, статус:', response.status);
+                        const data = await response.json();
+                        
+                        if (data.success) {
+                            console.log('Файл ОО успешно обработан');
+                            showResult(`
+                                <div class="alert alert-success">
+                                    ✅ Файл ОО успешно обработан!
+                                </div>
+                                <div style="text-align: center; margin: 20px 0;">
+                                    <div style="font-size: 1.2em; margin: 10px 0;">
+                                        📝 Обработано записей: <strong>${data.processedRecords}</strong>
+                                    </div>
+                                    ${data.errorRecords > 0 ? 
+                                        `<div style="font-size: 1.2em; margin: 10px 0; color: #e74c3c;">
+                                            ❌ Ошибок: <strong>${data.errorRecords}</strong>
+                                        </div>` : ''
+                                    }
+                                </div>
+                            `, 'success');
+                            
+                            // Обновляем статистику и показываем данные
+                            loadStats();
+                            loadOOData();
+                        } else {
+                            console.error('Ошибка обработки ОО:', data.error);
+                            showResult(`❌ Ошибка: ${data.error}`, 'error');
+                        }
+                    } catch (error) {
+                        console.error('Ошибка сети:', error);
+                        showResult(`❌ Ошибка сети: ${error.message}`, 'error');
+                    } finally {
+                        loading.classList.add('hidden');
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = '🏫 Загрузить и обработать';
+                    }
+                });
+            }
+
+            function showResult(message, type) {
+                result.innerHTML = message;
+                result.classList.remove('hidden');
+                result.scrollIntoView({ behavior: 'smooth' });
+            }
+        });
+
+        async function loadStats() {
+            try {
+                const response = await fetch('/oo/api/stats');
+                const data = await response.json();
+                
+                if (data.success) {
+                    document.getElementById('statsContent').innerHTML = `
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; text-align: center;">
+                            <div style="background: white; padding: 20px; border-radius: 10px; border: 1px solid #ddd; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+                                <div style="font-size: 2em; font-weight: bold; color: #3498db;">${data.stats.totalRecords}</div>
+                                <div style="font-size: 1em; color: #666;">всего ОО</div>
+                            </div>
+                            <div style="background: white; padding: 20px; border-radius: 10px; border: 1px solid #ddd; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+                                <div style="font-size: 2em; font-weight: bold; color: #27ae60;">${data.stats.uniqueOO}</div>
+                                <div style="font-size: 1em; color: #666;">уникальных кодов ОО</div>
+                            </div>
+                            <div style="background: white; padding: 20px; border-radius: 10px; border: 1px solid #ddd; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+                                <div style="font-size: 2em; font-weight: bold; color: #e74c3c;">${data.stats.uniqueOMSU}</div>
+                                <div style="font-size: 1em; color: #666;">уникальных ОМСУ</div>
+                            </div>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                document.getElementById('statsContent').innerHTML = '<p>Статистика недоступна</p>';
+            }
+        }
+
+        async function loadOOData() {
+            const filter = document.getElementById('filterInput').value;
+            const dataContainer = document.getElementById('dataContainer');
+            
+            dataContainer.innerHTML = '<div class="loading">Загрузка данных...</div>';
+            document.getElementById('dataSection').classList.remove('hidden');
+            
+            try {
+                const url = filter ? `/oo/api/data?filter=${encodeURIComponent(filter)}` : '/oo/api/data';
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.success && data.data.length > 0) {
+                    let html = `
+                        <div class="table-container">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Код ОМСУ</th>
+                                        <th>Код ОО</th>
+                                        <th>№ ОО</th>
+                                        <th>Название ОО</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                    `;
+                    
+                    data.data.forEach(item => {
+                        html += `
+                            <tr>
+                                <td>${escapeHtml(item.code_omsu || '')}</td>
+                                <td>${escapeHtml(item.code_oo || '')}</td>
+                                <td>${escapeHtml(item.number_oo || '')}</td>
+                                <td>${escapeHtml(item.name_oo || '')}</td>
+                            </tr>
+                        `;
+                    });
+                    
+                    html += `
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="margin-top: 10px; text-align: center; color: #666;">
+                            Показано ${data.data.length} записей
+                        </div>
+                    `;
+                    
+                    dataContainer.innerHTML = html;
+                } else {
+                    dataContainer.innerHTML = '<p>Нет данных для отображения</p>';
+                }
+            } catch (error) {
+                dataContainer.innerHTML = '<p>Ошибка загрузки данных</p>';
+            }
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe
+                .toString()
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
