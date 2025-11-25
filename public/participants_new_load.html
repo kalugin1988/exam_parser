@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Загрузка файла участников (новый формат)</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>📁 Загрузка файла участников (новый формат)</h1>
+            
+            <div style="background: #e8f4fd; padding: 20px; border-radius: 10px; margin-bottom: 25px;">
+                <h3>📋 Требования к файлу нового формата:</h3>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li><strong>Формат:</strong> .xlsx или .xls</li>
+                    <li><strong>Структура:</strong></li>
+                    <ul style="margin: 5px 0; padding-left: 20px;">
+                        <li>Код места проведения → platform</li>
+                        <li>Предмет → subject</li>
+                        <li>Код ОО → school_code</li>
+                        <li>Класс → class и parallel</li>
+                        <li>0 (буква класса) → letter</li>
+                        <li>Код работы → work_code</li>
+                        <li>Фамилия → surname</li>
+                        <li>Имя → name</li>
+                        <li>Отчество → patronymic</li>
+                    </ul>
+                    <li><strong>Пропускаемые поля:</strong> Этап, Дата, ОО (краткое наименование)</li>
+                </ul>
+            </div>
+            
+            <form id="uploadForm" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="fileInput" style="display: block; margin-bottom: 10px; font-weight: bold;">
+                        Выберите Excel файл нового формата (.xlsx, .xls)
+                    </label>
+                    <input type="file" id="fileInput" name="file" accept=".xlsx,.xls" 
+                           class="form-control" required>
+                </div>
+                
+                <button type="submit" class="btn btn-primary" id="submitBtn">
+                    📤 Загрузить и обработать (новый формат)
+                </button>
+            </form>
+            
+            <div id="loading" class="loading hidden">
+                <div style="text-align: center;">
+                    <div style="font-size: 24px; margin-bottom: 10px;">⏳</div>
+                    <div>Обработка файла нового формата...</div>
+                </div>
+            </div>
+            
+            <div id="result" class="hidden"></div>
+            
+            <div class="nav-links">
+                <a href="/participants/load" class="nav-link">👥 Старый формат</a>
+                <a href="/participants" class="nav-link">📊 Просмотр данных</a>
+                <a href="/" class="nav-link">🏠 На главную</a>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Страница загрузки нового формата участников загружена');
+            
+            const form = document.getElementById('uploadForm');
+            const fileInput = document.getElementById('fileInput');
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            const submitBtn = document.getElementById('submitBtn');
+            
+            if (!form) {
+                console.error('Форма не найдена!');
+                return;
+            }
+            
+            form.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                console.log('Форма нового формата отправляется...');
+                
+                if (!fileInput.files[0]) {
+                    showResult('❌ Пожалуйста, выберите файл', 'error');
+                    return;
+                }
+                
+                const formData = new FormData();
+                formData.append('file', fileInput.files[0]);
+                
+                loading.classList.remove('hidden');
+                result.classList.add('hidden');
+                submitBtn.disabled = true;
+                submitBtn.textContent = '⏳ Обработка...';
+                
+                try {
+                    console.log('Отправка файла нового формата на сервер...');
+                    const response = await fetch('/participants/new/load', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    console.log('Ответ получен, статус:', response.status);
+                    const data = await response.json();
+                    
+                    if (data.error) {
+                        console.error('Ошибка обработки:', data.error);
+                        showResult(`❌ Ошибка: ${data.error}`, 'error');
+                    } else {
+                        console.log('Файл нового формата успешно обработан');
+                        showResult(`
+                            <div class="alert alert-success">
+                                ✅ Файл нового формата успешно обработан!
+                            </div>
+                            <div style="text-align: center; margin: 20px 0;">
+                                <div style="font-size: 1.2em; margin: 10px 0;">
+                                    📊 Обработано листов: <strong>${data.sheets.length}</strong>
+                                </div>
+                                <div style="font-size: 1.2em; margin: 10px 0;">
+                                    📝 Добавлено записей: <strong>${data.sheets.reduce((sum, sheet) => sum + (sheet.rowCount || 0), 0)}</strong>
+                                </div>
+                            </div>
+                            ${displaySheetsResults(data.sheets)}
+                            <div class="nav-links">
+                                <a href="/participants/new/load" class="nav-link">📁 Загрузить другой файл</a>
+                                <a href="/participants" class="nav-link">📊 Просмотреть данные</a>
+                                <a href="/" class="nav-link">🏠 На главную</a>
+                            </div>
+                        `, 'success');
+                    }
+                } catch (error) {
+                    console.error('Ошибка сети:', error);
+                    showResult(`❌ Ошибка сети: ${error.message}`, 'error');
+                } finally {
+                    loading.classList.add('hidden');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '📤 Загрузить и обработать (новый формат)';
+                }
+            });
+            
+            function showResult(message, type) {
+                result.innerHTML = message;
+                result.classList.remove('hidden');
+                result.scrollIntoView({ behavior: 'smooth' });
+            }
+            
+            function displaySheetsResults(sheets) {
+                if (!sheets || sheets.length === 0) return '';
+                
+                let html = '<div style="margin: 20px 0;"><h3>Детальная статистика:</h3>';
+                let successCount = 0;
+                let errorCount = 0;
+                
+                sheets.forEach(sheet => {
+                    if (sheet.error) {
+                        errorCount++;
+                        html += `
+                            <div class="table-card" style="border-left-color: #e74c3c; margin: 10px 0;">
+                                <strong>Лист:</strong> ${sheet.sheetName}<br>
+                                <strong>Ошибка:</strong> ${sheet.error}<br>
+                                <strong>Статус:</strong> Ошибка обработки
+                            </div>
+                        `;
+                    } else {
+                        successCount++;
+                        html += `
+                            <div class="table-card" style="border-left-color: #27ae60; margin: 10px 0;">
+                                <strong>Лист:</strong> ${sheet.sheetName}<br>
+                                <strong>Таблица:</strong> ${sheet.tableName}<br>
+                                <strong>Количество строк:</strong> ${sheet.rowCount}<br>
+                                <strong>Статус:</strong> Успешно обработан
+                            </div>
+                        `;
+                    }
+                });
+                
+                html += `<div class="summary">
+                            <p><strong>Итого:</strong> Успешно: ${successCount}, Ошибок: ${errorCount}</p>
+                        </div></div>`;
+                
+                return html;
+            }
+        });
+    </script>
+</body>
+</html>

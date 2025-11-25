@@ -344,7 +344,187 @@ function prepareParticipantsRowData(row, headers, sheetName, parseFIO) {
     ];
   }
 }
+async function parseNewParticipantsFile(filePath, pool, generateParticipantsTableName, parseFIO) {
+  console.log(`\n📁 Начата обработка файла нового формата participants`);
+  
+  const workbook = xlsx.readFile(filePath);
+  const sheetNames = workbook.SheetNames;
 
+  const results = [];
+
+  for (const sheetName of sheetNames) {
+    const worksheet = workbook.Sheets[sheetName];
+    const data = xlsx.utils.sheet_to_json(worksheet, { header: 1 });
+    
+    if (data.length < 2) {
+      results.push({
+        sheetName: sheetName,
+        tableName: null,
+        rowCount: 0,
+        error: 'Лист пустой или содержит только заголовки'
+      });
+      continue;
+    }
+
+    const headers = data[0];
+    const tableName = generateParticipantsTableName(sheetName);
+    
+    try {
+      await createNewParticipantsTableForSheet(tableName, pool);
+      const rowCount = await insertNewParticipantsDataIntoTable(tableName, sheetName, data, headers, pool);
+      
+      results.push({
+        sheetName: sheetName,
+        tableName: tableName,
+        rowCount: rowCount
+      });
+    } catch (error) {
+      console.error(`❌ Ошибка обработки листа ${sheetName}:`, error.message);
+      results.push({
+        sheetName: sheetName,
+        tableName: tableName,
+        rowCount: 0,
+        error: error.message
+      });
+    }
+  }
+
+  console.log(`\n🎉 Обработка нового формата participants завершена!`);
+  
+  return {
+    message: 'Файл нового формата успешно обработан',
+    sheets: results
+  };
+}
+
+async function createNewParticipantsTableForSheet(tableName, pool) {
+  const createTableQuery = `
+    CREATE TABLE IF NOT EXISTS ${tableName} (
+      id SERIAL PRIMARY KEY,
+      platform TEXT,        -- Код места проведения
+      subject TEXT,         -- Предмет
+      school_code TEXT,     -- Код ОО
+      class TEXT,           -- Класс
+      parallel TEXT,        -- Класс (для parallel)
+      letter TEXT,          -- 0 (буква класса)
+      surname TEXT,         -- Фамилия
+      name TEXT,            -- Имя
+      patronymic TEXT,      -- Отчество
+      fio TEXT,             -- Полное ФИО (собранное)
+      work_code TEXT,       -- Код работы
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `;
+
+  await pool.query(createTableQuery);
+  console.log(`✅ Таблица нового формата создана: ${tableName}`);
+}
+
+async function insertNewParticipantsDataIntoTable(tableName, sheetName, data, headers, pool) {
+  let insertedRows = 0;
+
+  // Определяем индексы столбцов по заголовкам
+  const headerMap = mapHeadersToIndexes(headers);
+
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row || row.length === 0 || row.every(cell => cell === '' || cell === null)) continue;
+
+    try {
+      const rowData = prepareNewParticipantsRowData(row, headerMap);
+      
+      if (rowData.surname || rowData.name) { // Проверяем, что есть хотя бы фамилия или имя
+        await pool.query(
+          `INSERT INTO ${tableName} (
+            platform, subject, school_code, class, parallel, letter, 
+            surname, name, patronymic, fio, work_code
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            rowData.platform,
+            rowData.subject,
+            rowData.school_code,
+            rowData.class,
+            rowData.parallel,
+            rowData.letter,
+            rowData.surname,
+            rowData.name,
+            rowData.patronymic,
+            rowData.fio,
+            rowData.work_code
+          ]
+        );
+        insertedRows++;
+      }
+    } catch (error) {
+      console.error(`❌ Ошибка вставки данных в ${tableName}:`, error.message);
+    }
+  }
+
+  console.log(`✅ Таблица ${tableName}: вставлено ${insertedRows} строк`);
+  return insertedRows;
+}
+
+function mapHeadersToIndexes(headers) {
+  const headerMap = {};
+  
+  headers.forEach((header, index) => {
+    const headerLower = String(header).toLowerCase().trim();
+    
+    if (headerLower.includes('код места проведения') || headerLower.includes('platform')) {
+      headerMap.platform = index;
+    } else if (headerLower.includes('предмет') || headerLower.includes('subject')) {
+      headerMap.subject = index;
+    } else if (headerLower.includes('код оо') || headerLower.includes('school_code')) {
+      headerMap.school_code = index;
+    } else if (headerLower.includes('класс') && !headerLower.includes('буква')) {
+      headerMap.class = index;
+    } else if (headerLower === '0' || headerLower.includes('буква') || headerLower.includes('letter')) {
+      headerMap.letter = index;
+    } else if (headerLower.includes('код работы') || headerLower.includes('work_code')) {
+      headerMap.work_code = index;
+    } else if (headerLower.includes('фамилия') || headerLower.includes('surname')) {
+      headerMap.surname = index;
+    } else if (headerLower.includes('имя') || headerLower.includes('name')) {
+      headerMap.name = index;
+    } else if (headerLower.includes('отчество') || headerLower.includes('patronymic')) {
+      headerMap.patronymic = index;
+    }
+    // Поле "Этап", "Дата", "ОО (краткое наименование)" - пропускаем
+  });
+  
+  return headerMap;
+}
+
+function prepareNewParticipantsRowData(row, headerMap) {
+  const getValue = (field) => {
+    const index = headerMap[field];
+    return (index !== undefined && row[index] !== undefined) ? String(row[index] || '').trim() : '';
+  };
+
+  const surname = getValue('surname');
+  const name = getValue('name');
+  const patronymic = getValue('patronymic');
+  
+  // Собираем полное ФИО
+  const fio = [surname, name, patronymic].filter(part => part).join(' ');
+
+  // Для класса используем одно значение и для class и для parallel
+  const classValue = getValue('class');
+
+  return {
+    platform: getValue('platform'),
+    subject: getValue('subject'),
+    school_code: getValue('school_code'),
+    class: classValue,
+    parallel: classValue, // Дублируем класс в parallel
+    letter: getValue('letter'),
+    surname: surname,
+    name: name,
+    patronymic: patronymic,
+    fio: fio,
+    work_code: getValue('work_code')
+  };
+}
 // ==================== OO PARSING ====================
 
 async function parseOOFile(filePath, pool) {
@@ -432,11 +612,12 @@ function parseFIO(fio) {
 
   const parts = fio.trim().split(/\s+/);
   
-  if (parts.length === 3) {
+  if (parts.length >= 3) {
+    // Все части после имени объединяем в отчество
     return {
       surname: parts[0],
       name: parts[1],
-      patronymic: parts[2]
+      patronymic: parts.slice(2).join(' ') // Объединяем все оставшиеся части
     };
   } else if (parts.length === 2) {
     return {
@@ -456,6 +637,7 @@ function parseFIO(fio) {
 module.exports = {
   parseScanFile,
   parseParticipantsFile,
+  parseNewParticipantsFile, // Добавляем новую функцию
   parseOOFile,
   createSafeTableName,
   generateParticipantsTableName,

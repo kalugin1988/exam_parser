@@ -9,6 +9,7 @@ require('dotenv').config();
 const {
   parseScanFile,
   parseParticipantsFile,
+  parseNewParticipantsFile, // Добавляем эту строку
   parseOOFile,
   createSafeTableName,
   generateParticipantsTableName,
@@ -438,7 +439,31 @@ app.get('/participants/api/tables', async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+app.get('/participants/new/load', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'participants_new_load.html'));
+});
 
+app.post('/participants/new/load', upload.single('file'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Файл не загружен' });
+  }
+
+  try {
+    await clearParticipantsDatabase();
+    const result = await parseNewParticipantsFile(req.file.path, pool, generateParticipantsTableName, parseFIO);
+
+    try {
+      fs.unlinkSync(req.file.path);
+    } catch (e) {
+      console.error('Ошибка удаления временного файла:', e.message);
+    }
+
+    res.json(result);
+  } catch (error) {
+    console.error('❌ Ошибка обработки файла нового формата participants:', error.message);
+    res.status(500).json({ error: 'Ошибка при обработке файла: ' + error.message });
+  }
+});
 app.get('/participants/api/table/:name', async (req, res) => {
   const tableName = req.params.name;
   const filters = req.query;
